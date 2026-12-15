@@ -7,6 +7,11 @@
 # `Cargo.lock`, one `.cargo/config.toml` and the same target directories serve both.
 [workspace]
 members = ["base", "machine", "net", "platform", "gfx", "storage"]
+# `vendor/image` is a patched copy of a crates.io dependency, not a crate of this
+# workspace: without this it would be auto-included as a member (Cargo treats path
+# dependencies under the workspace root as members) and its own tests would join
+# every workspace-wide run.
+exclude = ["vendor/image"]
 resolver = "2"
 
 [package]
@@ -17,7 +22,7 @@ name = "nativejelly-modules"
 # to it: build.rs publishes `NJ_VERSION`, which is this number exactly for a RELEASE build and the
 # next minor plus `-dev` for every other build, so a working tree does not report itself as the
 # last published release.
-version = "0.10.0"
+version = "0.10.1"
 edition = "2021"
 # The crate is linked into the C app as a staticlib (see [lib] below) and is never published to
 # crates.io, so these are not for a registry — they are so `cargo metadata` and any SBOM tool agree
@@ -205,6 +210,15 @@ chardetng = { version = "=1.0.0", default-features = false }
 
 [profile.release]
 opt-level = 2
+
+# image 0.25.10's JPEG backend is zune-jpeg with a `^0.5.5` requirement, and semver forbids a
+# caret requirement from selecting a prerelease. The baseline multi-scan (non-interleaved) fix
+# we need (zune-image#419, PR #421) first shipped in 0.5.16-rc1, so the only way to get it is to
+# make image's requirement explicit. `vendor/image` is the unmodified image 0.25.10 source with
+# exactly that one manifest line changed to `=0.5.16-rc3`; nothing else in it differs. Delete
+# the vendored copy and this patch once zune-jpeg 0.5.16 is stable and image requires it.
+[patch.crates-io]
+image = { path = "vendor/image" }
 
 [dev-dependencies]
 # The `cfg(test)` fixtures of the base layer (`testlock`, `testnet`, ...): a dependency is never

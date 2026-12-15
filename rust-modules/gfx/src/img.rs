@@ -284,6 +284,94 @@ pub fn img_decode_region(
 }
 
 #[cfg(test)]
+mod jpeg_scan_tests {
+    use super::*;
+
+    /// A baseline JPEG whose three components each get their OWN scan (multi-SOS, the
+    /// `set_optimized_huffman_tables(true)` encoding), 4:2:0, 320×240.
+    ///
+    /// zune-jpeg 0.5.15 mis-decoded this shape: it never interleaved the per-scan component
+    /// planes, so Cr was starved and the whole picture came out green
+    /// (zune-image#419, fixed by PR #421, first released in 0.5.16-rc1).
+    ///
+    /// Regenerate with `jpeg-encoder 0.6.1`:
+    ///
+    /// ```ignore
+    /// let (w, h) = (320u16, 240u16);
+    /// let mut rgb = Vec::new();
+    /// for y in 0..h {
+    ///     for x in 0..w {
+    ///         let r = (x as u32 * 255 / (w - 1) as u32) as u8;
+    ///         let g = (y as u32 * 255 / (h - 1) as u32) as u8;
+    ///         let b = if (x / 32 + y / 32) % 2 == 0 { 220 } else { 40 };
+    ///         rgb.extend_from_slice(&[r, g, b]);
+    ///     }
+    /// }
+    /// let mut enc = jpeg_encoder::Encoder::new(&mut out, 90);
+    /// enc.set_sampling_factor(jpeg_encoder::SamplingFactor::R_4_2_0);
+    /// enc.set_optimized_huffman_tables(true);
+    /// enc.encode(&rgb, w, h, jpeg_encoder::ColorType::Rgb).unwrap();
+    /// ```
+    const MULTI_SCAN_JPEG: &[u8] = include_bytes!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/baseline_non_interleaved.jpg"
+    ));
+
+    /// The source RGB the fixture was encoded from, recomputed from the generator above.
+    fn source_rgb(w: u32, h: u32) -> Vec<u8> {
+        let mut rgb = Vec::with_capacity((w * h * 3) as usize);
+        for y in 0..h {
+            for x in 0..w {
+                let r = (x * 255 / (w - 1)) as u8;
+                let g = (y * 255 / (h - 1)) as u8;
+                let b = if (x / 32 + y / 32) % 2 == 0 { 220 } else { 40 };
+                rgb.extend_from_slice(&[r, g, b]);
+            }
+        }
+        rgb
+    }
+
+    #[test]
+    fn multi_scan_baseline_jpeg_decodes_to_its_real_colours_not_green() {
+        // The fixture is only a regression test while it really is multi-SOS: one scan per
+        // component. A re-encode that interleaves the scans would silently stop covering #419.
+        assert_eq!(
+            MULTI_SCAN_JPEG
+                .windows(2)
+                .filter(|p| *p == [0xFF, 0xDA])
+                .count(),
+            3,
+            "fixture must carry three SOS markers (one scan per component)"
+        );
+
+        let (w, h, rgba) = img_decode_owned(MULTI_SCAN_JPEG).expect("multi-SOS JPEG decodes");
+        assert_eq!((w, h), (320, 240));
+
+        let want = source_rgb(w, h);
+        let mut error = 0u64;
+        let mut green = 0u64;
+        for (px, rgb) in rgba.chunks_exact(4).zip(want.chunks_exact(3)) {
+            let (r, g, b) = (px[0] as i32, px[1] as i32, px[2] as i32);
+            error += (r - rgb[0] as i32).abs() as u64
+                + (g - rgb[1] as i32).abs() as u64
+                + (b - rgb[2] as i32).abs() as u64;
+            if g > 80 && g > r + 40 && g > b + 40 {
+                green += 1;
+            }
+        }
+        let mae = error as f64 / (u64::from(w) * u64::from(h) * 3) as f64;
+        // Correct decode: ~2.4 (JPEG is lossy). zune-jpeg 0.5.15: ~113, every pixel green.
+        assert!(mae < 10.0, "mean absolute error {mae:.1} vs the source image");
+        let green_fraction = green as f64 / f64::from(w * h);
+        assert!(
+            green_fraction < 0.5,
+            "{:.0}% of pixels are green-dominant — the chroma planes were lost",
+            green_fraction * 100.0
+        );
+    }
+}
+
+#[cfg(test)]
 mod preview_region_tests {
     use super::*;
     #[test]

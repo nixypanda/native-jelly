@@ -41,7 +41,9 @@ NIGHTLY = os.environ.get("RUST_NIGHTLY", "nightly")
 # What the workspace needs for cargo to resolve (not compile) the app package: the manifest and
 # lockfile, the `.cargo/config.toml` that cargo finds from the working directory, and the sources
 # the manifest names. A mutated copy replaces `Cargo.toml` only.
-WORKSPACE_FILES = (".cargo", "Cargo.lock", "build.rs", "build_support", "src", "storage", "base", "machine", "net", "platform", "gfx")
+WORKSPACE_FILES = (".cargo", "Cargo.lock", "build.rs", "build_support", "src", "storage", "base", "machine", "net", "platform", "gfx",
+                   # `[patch.crates-io]` in the manifest points at the vendored, patched image copy.
+                   "vendor")
 
 
 def offences(unit_graph=None, metadata=None):

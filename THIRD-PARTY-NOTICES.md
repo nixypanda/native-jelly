@@ -277,7 +277,12 @@ stated; election does not alter your rights under the other arms.
 | smallvec | 1.16.5 | MIT OR Apache-2.0 | Copyright (c) 2018 The Servo Project Developers |
 | stable_deref_trait | 1.2.1 | MIT OR Apache-2.0 | Copyright (c) 2017 Robert Grosse |
 | zune-core | 0.5.3 | MIT OR Apache-2.0 OR Zlib | The zune-image developers |
-| zune-jpeg | 0.5.15 | MIT OR Apache-2.0 OR Zlib | The zune-image developers |
+| zune-jpeg | 0.5.16-rc3 | MIT OR Apache-2.0 OR Zlib | The zune-image developers |
+
+`image` is built from the copy in `vendor/image` (same 0.25.10 source, MIT OR Apache-2.0), whose
+only change is a `zune-jpeg = "=0.5.16-rc3"` requirement so the fixed baseline multi-scan JPEG
+decoder is selected while it is still a prerelease; the upstream `^0.5.5` requirement cannot
+select one. Nothing else in that copy differs from the published crate.
 
 **MIT only — no alternative arm** (`licenses/MIT.txt`):
 
